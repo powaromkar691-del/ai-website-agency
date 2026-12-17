@@ -1,0 +1,269 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/client"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  OWNER
+  ADMINISTRATOR
+  OPERATOR
+}
+
+enum WebsiteStatus {
+  WEBSITE_VERIFIED
+  WEBSITE_LIKELY
+  NO_WEBSITE_FOUND_IN_CHECKED_SOURCES
+  WEBSITE_UNAVAILABLE
+  WEBSITE_STATUS_UNCERTAIN
+}
+
+enum LeadStatus {
+  NEW
+  RESEARCHING
+  QUALIFIED
+  CONTACTED
+  CUSTOMER
+  DISQUALIFIED
+}
+
+model Workspace {
+  id        String   @id @default(cuid())
+  name      String
+  users     User[]
+  businesses Business[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model User {
+  id           String        @id @default(cuid())
+  workspaceId  String
+  workspace    Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  email        String        @unique
+  name         String
+  passwordHash String
+  role         UserRole      @default(OPERATOR)
+  sessions     Session[]
+  auditLogs    AuditLog[]
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  @@index([workspaceId, role])
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId, expiresAt])
+}
+
+model Business {
+  id            String             @id @default(cuid())
+  workspaceId   String
+  workspace     Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  name          String
+  category      String
+  phone         String?
+  email         String?
+  website       String?
+  websiteStatus WebsiteStatus      @default(WEBSITE_STATUS_UNCERTAIN)
+  location      BusinessLocation?
+  sources       BusinessSource[]
+  research      ResearchReport[]
+  lead          Lead?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  @@index([workspaceId, websiteStatus])
+  @@index([workspaceId, category])
+}
+
+model BusinessLocation {
+  id         String   @id @default(cuid())
+  businessId String   @unique
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  address    String?
+  city       String
+  region     String?
+  country    String
+  countryCode String?
+  latitude   Float?
+  longitude  Float?
+}
+
+model BusinessSource {
+  id          String   @id @default(cuid())
+  workspaceId String
+  businessId  String
+  business    Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  source      String
+  sourceId    String
+  sourceUrl   String?
+  observedAt  DateTime @default(now())
+
+  @@unique([workspaceId, source, sourceId])
+  @@index([businessId, observedAt])
+}
+
+model ResearchReport {
+  id         String   @id @default(cuid())
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  summary    String
+  claims     Json
+  sources    Json
+  confidence Float
+  createdAt  DateTime @default(now())
+
+  @@index([businessId, createdAt])
+}
+
+model Lead {
+  id         String     @id @default(cuid())
+  businessId String     @unique
+  business   Business   @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  status     LeadStatus @default(NEW)
+  score      Int?
+  reasoning  Json?
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+}
+
+model OutreachEligibility {
+  id             String   @id @default(cuid())
+  workspaceId    String
+  businessId     String
+  eligible       Boolean  @default(false)
+  jurisdiction   String?
+  contactSource  String?
+  lawfulBasis    String?
+  reasoning      Json
+  reviewedAt     DateTime @default(now())
+
+  @@index([workspaceId, eligible, reviewedAt])
+  @@index([businessId])
+}
+
+model SuppressionRecord {
+  id          String   @id @default(cuid())
+  workspaceId String
+  contactHash String
+  reason      String
+  createdAt   DateTime @default(now())
+
+  @@unique([workspaceId, contactHash])
+}
+
+model Customer {
+  id          String   @id @default(cuid())
+  workspaceId String
+  name        String
+  email       String?
+  status      String   @default("ACTIVE")
+  projects    WebsiteProject[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([workspaceId, status])
+}
+
+model WebsiteProject {
+  id          String         @id @default(cuid())
+  workspaceId String
+  customerId  String
+  customer    Customer       @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  name        String
+  status      String         @default("REQUIREMENTS")
+  builds      WebsiteBuild[]
+  deployments Deployment[]
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  @@index([workspaceId, status])
+}
+
+model WebsiteBuild {
+  id            String        @id @default(cuid())
+  projectId     String
+  project       WebsiteProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  status        String
+  previewUrl    String?
+  sourceArchive String?
+  qaReport      Json?
+  createdAt     DateTime      @default(now())
+
+  @@index([projectId, createdAt])
+}
+
+model Deployment {
+  id           String         @id @default(cuid())
+  projectId    String
+  project      WebsiteProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  status       String
+  previewUrl   String?
+  productionUrl String?
+  provider     String?
+  verifiedAt   DateTime?
+  logs         String?
+  createdAt    DateTime       @default(now())
+
+  @@index([projectId, createdAt])
+}
+
+model AIUsage {
+  id             String   @id @default(cuid())
+  workspaceId    String?
+  requestedProvider String?
+  actualProvider String
+  model          String
+  taskType       String
+  latencyMs      Int
+  inputTokens    Int?
+  outputTokens   Int?
+  retryCount     Int      @default(0)
+  fallbackLevel  Int      @default(0)
+  workflowId     String?
+  error          String?
+  createdAt      DateTime @default(now())
+
+  @@index([workspaceId, createdAt])
+  @@index([actualProvider, createdAt])
+}
+
+model WorkflowExecution {
+  id          String   @id @default(cuid())
+  workspaceId String
+  kind        String
+  status      String
+  attempts    Int      @default(0)
+  startedAt   DateTime?
+  finishedAt  DateTime?
+  error       String?
+  createdAt   DateTime @default(now())
+
+  @@index([workspaceId, status, createdAt])
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  workspaceId String
+  actorId     String?
+  actor       User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  action      String
+  targetType  String
+  targetId    String?
+  metadata    Json?
+  createdAt   DateTime @default(now())
+
+  @@index([workspaceId, createdAt])
+  @@index([actorId, createdAt])
+}

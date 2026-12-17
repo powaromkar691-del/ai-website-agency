@@ -1,0 +1,40 @@
+{
+  "name": "autonomous-ai-website-agency",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "packages/shared",
+    "packages/database",
+    "packages/ai",
+    "apps/api",
+    "apps/web"
+  ],
+  "scripts": {
+    "predev": "npm run build:shared && npm run db:generate && npm run build --workspace @agency/database",
+    "dev": "concurrently -k -n api,web -c blue,magenta \"npm:dev:api\" \"npm:dev:web\"",
+    "dev:api": "npm run dev --workspace @agency/api",
+    "dev:web": "npm run dev --workspace @agency/web",
+    "build:shared": "npm run build --workspace @agency/shared && npm run build --workspace @agency/ai",
+    "build:packages": "npm run build:shared && npm run db:generate && npm run build --workspace @agency/database",
+    "build": "npm run build:packages && npm run build --workspace @agency/api && npm run build --workspace @agency/web",
+    "typecheck": "npm run build:shared && npm run db:generate && npm run build --workspace @agency/database && npm run typecheck --workspace @agency/shared && npm run typecheck --workspace @agency/ai && npm run typecheck --workspace @agency/database && npm run typecheck --workspace @agency/api && npm run typecheck --workspace @agency/web",
+    "test": "npm run test --workspace @agency/ai && npm run test --workspace @agency/api",
+    "lint": "eslint apps packages",
+    "db:generate": "npm run generate --workspace @agency/database",
+    "db:migrate": "npm run migrate --workspace @agency/database",
+    "db:seed": "npm run seed --workspace @agency/database"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1",
+    "eslint": "^9.39.1",
+    "typescript-eslint": "^8.47.0",
+    "typescript": "^5.9.3"
+  },
+  "overrides": {
+    "deepmerge-ts": "^8.0.2",
+    "effect": "^3.22.6"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
