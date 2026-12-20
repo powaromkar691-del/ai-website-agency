@@ -1,0 +1,8 @@
+.env
+.env.*
+!.env.example
+generated/
+node_modules/
+coverage/
+dist/
+*.tsbuildinfo
