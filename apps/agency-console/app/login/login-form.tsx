@@ -66,7 +66,7 @@ export function LoginForm() {
             : response.status === 409
               ? "An account with this email already exists. Sign in instead."
               : response.status === 400 && mode === "register"
-                ? "Enter your name, workspace name, a valid email, and a password with at least 12 characters."
+                ? "Check your name and workspace name (at least 2 characters each), email address, and password (at least 12 characters)."
                 : response.status === 400
                   ? "Enter a valid email address and password."
                   : response.status === 429
@@ -186,6 +186,8 @@ export function LoginForm() {
                     onChange={(event) => setEmail(event.target.value)}
                     placeholder="you@studio.com"
                     required
+                    autoCapitalize="none"
+                    spellCheck={false}
                     type="email"
                     value={email}
                   />

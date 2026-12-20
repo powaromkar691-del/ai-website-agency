@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { createDatabase } from "./database.js";
-import { createServer } from "./server.js";
+import { createServer, loginSchema, registrationSchema } from "./server.js";
 
 const workspaceRoutes = [
   ["GET", "/api/v1/leads?limit=5"],
@@ -71,6 +71,31 @@ describe("agency API", () => {
 
     expect(response.statusCode).toBe(400);
     expect(response.json()).toEqual({ error: "INVALID_REGISTRATION_REQUEST" });
+  });
+
+  it("normalizes whitespace around valid emails before registration validation", () => {
+    expect(registrationSchema.parse({
+      displayName: "New User",
+      workspaceName: "User Studio",
+      email: "  New.User@example.test  ",
+      password: "a-strong-password",
+    }).email).toBe("new.user@example.test");
+  });
+
+  it("accepts a valid trimmed email and password when signing in", () => {
+    expect(loginSchema.parse({
+      email: "  Owner@example.test  ",
+      password: "a-strong-password",
+    }).email).toBe("owner@example.test");
+  });
+
+  it("still rejects registration passwords shorter than twelve characters", () => {
+    expect(registrationSchema.safeParse({
+      displayName: "New User",
+      workspaceName: "User Studio",
+      email: "new-user@example.test",
+      password: "short",
+    }).success).toBe(false);
   });
 
   it("does not create accounts when the database is unavailable", async () => {

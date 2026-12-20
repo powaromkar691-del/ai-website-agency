@@ -22,14 +22,15 @@ import { env } from "./env.js";
 import { initialWorkspaceSettings } from "./workspace-defaults.js";
 import { registerWorkspaceRoutes } from "./workspace-routes.js";
 
-const loginSchema = z.object({
-  email: z.email().max(254).transform((email) => email.trim().toLowerCase()),
+const emailSchema = z.string().trim().email().max(254).transform((email) => email.toLowerCase());
+export const loginSchema = z.object({
+  email: emailSchema,
   password: z.string().min(1).max(256),
 });
-const registrationSchema = z.object({
+export const registrationSchema = z.object({
   displayName: z.string().trim().min(2).max(80),
   workspaceName: z.string().trim().min(2).max(100),
-  email: z.email().max(254).transform((email) => email.trim().toLowerCase()),
+  email: emailSchema,
   password: z.string().min(12).max(256),
 });
 
