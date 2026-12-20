@@ -29,12 +29,14 @@ import {
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ObserveMark } from "./observe-mark";
 
 type NavItem = { label: string; href: string; icon: LucideIcon };
 type NavGroup = { label: string; items: NavItem[] };
 type ConnectionLabel =
   | "Checking API connection"
   | "Database not configured"
+  | "Database unavailable"
   | "API and database connected"
   | "API unavailable"
   | "Invalid API health response";
@@ -124,12 +126,12 @@ export function AgencyShell({ children }: { children: ReactNode }) {
 
     fetch("/api/v1/health", { cache: "no-store", signal: controller.signal })
       .then(async (response) => {
-        if (!response.ok) {
-          setConnectionLabel("API unavailable");
-          return;
-        }
         const payload: unknown = await response.json();
-        if (isHealthPayload(payload) && payload.database === "connected") {
+        if (isHealthPayload(payload) && payload.database === "unavailable") {
+          setConnectionLabel("Database unavailable");
+        } else if (!response.ok) {
+          setConnectionLabel("API unavailable");
+        } else if (isHealthPayload(payload) && payload.database === "connected") {
           setConnectionLabel("API and database connected");
         } else if (isHealthPayload(payload) && payload.database === "unconfigured") {
           setConnectionLabel("Database not configured");
@@ -188,7 +190,7 @@ export function AgencyShell({ children }: { children: ReactNode }) {
       <aside className={`sidebar${mobileOpen ? " mobile-open" : ""}`}>
         <div className="brand-row">
           <Link aria-label="AgencyOS overview" className="brand-mark" href="/">
-            <span className="brand-glyph">a</span>
+            <span className="brand-glyph"><ObserveMark /></span>
             <span className="brand-name">agency<span>OS</span></span>
           </Link>
           <button
@@ -411,12 +413,12 @@ export function AgencyShell({ children }: { children: ReactNode }) {
 
 function isHealthPayload(
   payload: unknown,
-): payload is { status: "ok"; database: "connected" | "unconfigured" } {
+): payload is { status: "ok" | "degraded"; database: "connected" | "unconfigured" | "unavailable" } {
   if (typeof payload !== "object" || payload === null) return false;
   return (
     "status" in payload &&
-    payload.status === "ok" &&
+    (payload.status === "ok" || payload.status === "degraded") &&
     "database" in payload &&
-    (payload.database === "connected" || payload.database === "unconfigured")
+    (payload.database === "connected" || payload.database === "unconfigured" || payload.database === "unavailable")
   );
 }
