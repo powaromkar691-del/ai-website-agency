@@ -103,9 +103,17 @@ export function createServer(options: ServerOptions = {}): FastifyInstance {
       }
       if (!database) return reply.code(503).send({ error: "DATABASE_UNAVAILABLE" });
 
-      const user = await database.user.findUnique({
-        where: { email: parsed.data.email },
-      });
+      try {
+        await database.$queryRaw`SELECT 1`;
+      } catch (error) {
+        request.log.warn(
+          { errorName: error instanceof Error ? error.name : "UnknownError" },
+          "Login blocked because the database is unavailable",
+        );
+        return reply.code(503).send({ error: "DATABASE_UNAVAILABLE" });
+      }
+
+      const user = await database.user.findUnique({ where: { email: parsed.data.email } });
       const passwordMatches = user
         ? await (await import("bcryptjs")).compare(parsed.data.password, user.passwordHash)
         : false;

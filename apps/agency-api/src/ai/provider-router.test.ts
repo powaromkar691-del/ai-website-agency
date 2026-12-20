@@ -54,7 +54,7 @@ describe("AIProviderRouter", () => {
     expect(urls).toEqual(["http://127.0.0.1:31415/v1/chat/completions"]);
     expect(completion.actualProvider).toBe("freellm");
     expect(router.status().map((entry) => entry.priority)).toEqual([1, 2, 3, 4]);
-    expect(router.status().map((entry) => entry.provider)).toEqual(["freellm", "openrouter", "nvidia", "groq"]);
+    expect(router.status().map((entry) => entry.provider)).toEqual(["freellm", "nvidia", "openrouter", "groq"]);
     expect(router.status()[0].status).toBe("unknown");
     expect(router.status().slice(1).every((entry) => entry.status === "disabled_by_cost_policy")).toBe(true);
     expect(JSON.stringify(router.status())).not.toContain("test-key");

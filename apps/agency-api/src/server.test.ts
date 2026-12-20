@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { createDatabase } from "./database.js";
 import { createServer } from "./server.js";
 
 const workspaceRoutes = [
@@ -58,6 +59,30 @@ describe("agency API", () => {
 
     expect(response.statusCode).toBe(400);
     expect(response.json()).toEqual({ error: "INVALID_LOGIN_REQUEST" });
+  });
+
+  it("reports an unreachable configured database as unavailable during login", async () => {
+    app = createServer({
+      database: createDatabase("postgresql://test:test@127.0.0.1:1/agency?connect_timeout=1"),
+    });
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/login",
+      payload: { email: "owner@example.test", password: "example-password" },
+    });
+
+    expect(response.statusCode).toBe(503);
+    expect(response.json()).toEqual({ error: "DATABASE_UNAVAILABLE" });
+  });
+
+  it("reports an unreachable configured database before checking a session", async () => {
+    app = createServer({
+      database: createDatabase("postgresql://test:test@127.0.0.1:1/agency?connect_timeout=1"),
+    });
+    const response = await app.inject({ method: "GET", url: "/api/v1/dashboard" });
+
+    expect(response.statusCode).toBe(503);
+    expect(response.json()).toEqual({ error: "DATABASE_UNAVAILABLE" });
   });
 
   it.each(workspaceRoutes)("registers the workspace operation %s %s", async (method, url) => {

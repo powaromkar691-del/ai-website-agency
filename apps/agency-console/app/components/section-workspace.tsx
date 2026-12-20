@@ -275,13 +275,16 @@ const sections: Record<string, SectionDefinition> = {
       {
         id: "test",
         title: "Test the AI route",
-        description: "Send a short research prompt through the existing provider router. Paid providers remain disabled unless enabled server-side.",
+        description: "Send a short prompt through the selected provider. Paid providers remain disabled unless enabled server-side.",
         buttonLabel: "Run provider test",
-        fields: [field("prompt", "Test prompt", { kind: "textarea", initial: "Return one concise sentence confirming the configured AI route is responding.", required: true })],
+        fields: [
+          field("requestedProvider", "Preferred provider", { kind: "select", initial: "nvidia", options: ["nvidia", "freellm", "openrouter", "groq"] }),
+          field("prompt", "Test prompt", { kind: "textarea", initial: "Return one concise sentence confirming the configured AI route is responding.", required: true }),
+        ],
         request: (values) => ({
           path: "/api/v1/ai/complete",
           method: "POST",
-          body: { taskType: "research", messages: [{ role: "user", content: values.prompt }] },
+          body: { taskType: "research", requestedProvider: values.requestedProvider, messages: [{ role: "user", content: values.prompt }] },
         }),
       },
     ],

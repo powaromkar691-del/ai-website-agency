@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { env } from "../env.js";
 
-export const providerOrder = ["freellm", "openrouter", "nvidia", "groq"] as const;
+export const providerOrder = ["freellm", "nvidia", "openrouter", "groq"] as const;
 export type ProviderName = (typeof providerOrder)[number];
 
 export const aiCompletionRequestSchema = z.object({

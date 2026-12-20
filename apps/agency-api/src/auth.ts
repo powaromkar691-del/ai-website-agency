@@ -29,6 +29,16 @@ export async function authenticate(
     return reply.code(503).send({ error: "DATABASE_UNAVAILABLE" });
   }
 
+  try {
+    await database.$queryRaw`SELECT 1`;
+  } catch (error) {
+    request.log.warn(
+      { errorName: error instanceof Error ? error.name : "UnknownError" },
+      "Authentication blocked because the database is unavailable",
+    );
+    return reply.code(503).send({ error: "DATABASE_UNAVAILABLE" });
+  }
+
   const token = request.cookies.agency_session;
   if (!token) return reply.code(401).send({ error: "AUTHENTICATION_REQUIRED" });
 
