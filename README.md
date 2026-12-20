@@ -305,8 +305,6 @@ Review [SECURITY.md](./SECURITY.md) before deploying or changing security-sensit
 | [AI provider routing](./AI_PROVIDER_ROUTING.md) | Provider order, configuration, retries, and safeguards |
 | [Security](./SECURITY.md) | Security assumptions and operational controls |
 | [Implementation plan](./IMPLEMENTATION_PLAN.md) | Milestones, acceptance criteria, and current delivery status |
-| [API application guide](./apps/api/README.md) | API-specific setup and usage, when available |
-| [Web application guide](./apps/web/README.md) | Web-specific setup and usage, when available |
 
 ## Project status
 
