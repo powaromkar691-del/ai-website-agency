@@ -251,9 +251,9 @@ export function AgencyShell({ children }: { children: ReactNode }) {
       )}
       <aside className={`sidebar${mobileOpen ? " mobile-open" : ""}`}>
         <div className="brand-row">
-          <Link aria-label="AgencyOS overview" className="brand-mark" href="/">
+          <Link aria-label="Northstar Studio overview" className="brand-mark" href="/">
             <span className="brand-glyph"><ObserveMark /></span>
-            <span className="brand-name">agency<span>OS</span></span>
+            <span className="brand-name">Northstar <span>Studio</span></span>
           </Link>
           <button
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
@@ -314,7 +314,7 @@ export function AgencyShell({ children }: { children: ReactNode }) {
             <kbd>⌘ K</kbd>
           </button>
           <div className="sidebar-account">
-            <span className="account-avatar">OS</span>
+            <span className="account-avatar">NS</span>
             <span className="account-copy">
               <strong>{accountEmail || "Signed-in account"}</strong>
               <small>Active session</small>
@@ -472,7 +472,7 @@ export function AgencyShell({ children }: { children: ReactNode }) {
                 <p className="command-no-results">No matching pages.</p>
               )}
             </div>
-            <div className="command-footer"><span>AgencyOS</span><span>Move with search · Open with enter</span></div>
+            <div className="command-footer"><span>Northstar Studio</span><span>Move with search · Open with enter</span></div>
           </div>
         </div>
       )}

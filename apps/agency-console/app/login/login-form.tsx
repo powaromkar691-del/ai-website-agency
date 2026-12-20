@@ -26,6 +26,7 @@ export function LoginForm() {
   const [mode, setMode] = useState<"login" | "register">("login");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
+  const [offerRegistration, setOfferRegistration] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -38,6 +39,7 @@ export function LoginForm() {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
+    setOfferRegistration(false);
     if (mode === "register" && password !== confirmPassword) {
       setError("Passwords do not match.");
       return;
@@ -56,20 +58,21 @@ export function LoginForm() {
         const message = response.status === 503
           ? "Workspace data is unavailable. Check the database connection and try again."
           : response.status === 401
-            ? "Email or password is incorrect."
+            ? "Email or password is incorrect. New here? Create an account to get started."
             : response.status === 409
               ? "An account with this email already exists. Sign in instead."
               : response.status === 400 && mode === "register"
                 ? "Use a valid email address and a password with at least 12 characters."
             : "Sign-in could not be completed. Check the API setup and try again.";
         setError(message);
+        setOfferRegistration(response.status === 401 && mode === "login");
         return;
       }
 
       router.replace("/");
       router.refresh();
     } catch {
-      setError("The agency API could not be reached. Check that the local API is running.");
+      setError("The Northstar Studio API could not be reached. Check that the local API is running.");
     } finally {
       setSubmitting(false);
     }
@@ -93,9 +96,9 @@ export function LoginForm() {
         <header className="observe-header">
           <nav aria-label="Primary navigation" className="observe-nav liquid-glass">
             <div className="observe-nav-start">
-              <Link aria-label="AgencyOS home" className="observe-brand" href="/">
+              <Link aria-label="Northstar Studio home" className="observe-brand" href="/">
                 <ObserveMark />
-                <span>AgencyOS</span>
+                <span>Northstar Studio</span>
               </Link>
               <div className="observe-nav-links">
                 <a href="#hero">Product</a>
@@ -115,7 +118,7 @@ export function LoginForm() {
             <span className="observe-kicker"><span /> A clear view of the work</span>
             <h1>See the shape of the <em>work</em></h1>
             <p className="observe-subline">
-              Discovery, research, and production in one calm workspace, with the evidence and decisions kept in view.
+              Bring prospect discovery, sourced research, lead qualification, and website delivery together in one evidence-led workspace.
             </p>
           </div>
 
@@ -194,7 +197,26 @@ export function LoginForm() {
                 </label>
               )}
 
-              {error && <p aria-live="polite" className="observe-error" role="alert">{error}</p>}
+              {error && (
+                <p aria-live="polite" className="observe-error" role="alert">
+                  {error}
+                  {offerRegistration && (
+                    <button
+                      className="observe-error-action"
+                      onClick={() => {
+                        setMode("register");
+                        setPassword("");
+                        setConfirmPassword("");
+                        setError("");
+                        setOfferRegistration(false);
+                      }}
+                      type="button"
+                    >
+                      Create account
+                    </button>
+                  )}
+                </p>
+              )}
 
               <button className="observe-submit" disabled={submitting} type="submit">
                 {submitting
@@ -210,8 +232,10 @@ export function LoginForm() {
                 className="observe-auth-toggle"
                 onClick={() => {
                   setMode(mode === "login" ? "register" : "login");
+                  setPassword("");
                   setConfirmPassword("");
                   setError("");
+                  setOfferRegistration(false);
                 }}
                 type="button"
               >
@@ -232,7 +256,7 @@ export function LoginForm() {
         </main>
 
         <footer className="observe-footer">
-          <span>AgencyOS <i /> Owner-controlled automation</span>
+          <span>Northstar Studio <i /> From research to delivery</span>
           <a href="/api/v1/health">System health <ArrowUpRight size={13} /></a>
         </footer>
       </div>

@@ -99,7 +99,7 @@ export async function discoverBusinesses(
       method: "POST",
       headers: {
         "content-type": "application/x-www-form-urlencoded",
-        "user-agent": "AgencyOS/0.1 business-discovery",
+        "user-agent": "NorthstarStudio/1.0 business-discovery",
       },
       body: new URLSearchParams({ data: buildOverpassQuery(input) }),
       signal: AbortSignal.timeout(25_000),

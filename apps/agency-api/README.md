@@ -1,10 +1,10 @@
-# Agency API
+# Northstar Studio API
 
-Fastify API and PostgreSQL/Prisma foundation for the AgencyOS console.
+Fastify API and PostgreSQL/Prisma backend for Northstar Studio. It manages workspace accounts, hashed passwords, sessions, evidence-backed agency workflows, and dashboard data.
 
 ## Windows PowerShell setup
 
-1. Install Node.js 22 LTS and PostgreSQL 16 or newer.
+1. Install Node.js 22 LTS and use a PostgreSQL-compatible database, such as the configured Supabase project.
 2. From the repository root, configure the local API:
 
 ```powershell
@@ -13,7 +13,7 @@ Copy-Item .env.example .env
 notepad .env
 ```
 
-Set `DATABASE_URL`, `AGENCY_OWNER_EMAIL`, and a unique `AGENCY_OWNER_PASSWORD` with at least 12 characters. Keep `.env` local; never commit it.
+Set `DATABASE_URL` and keep `.env` local; never commit it. `AGENCY_OWNER_EMAIL` and `AGENCY_OWNER_PASSWORD` (at least 12 characters) are optional and used only when creating the initial owner with the seed command.
 
 3. Install and initialize:
 
@@ -21,11 +21,12 @@ Set `DATABASE_URL`, `AGENCY_OWNER_EMAIL`, and a unique `AGENCY_OWNER_PASSWORD` w
 npm install
 npm run db:generate
 npm run db:migrate
-npm run db:seed
 npm run dev
 ```
 
-The API listens on `http://127.0.0.1:4000`. Health is available at `/api/v1/health`. Dashboard metrics require a valid authenticated session and are read from PostgreSQL; an unconfigured database returns an explicit unavailable response.
+Account registration in the console creates an owner and workspace automatically. `npm run db:seed` remains available for an explicit initial-owner bootstrap and refuses to overwrite an existing account.
+
+The API listens on `http://127.0.0.1:4000`. Health is available at `/api/v1/health`. `POST /api/v1/auth/register` creates a new owner workspace, stores only a bcrypt password hash, and establishes a session. Dashboard metrics and workspace operations require a valid authenticated session and are read from PostgreSQL; an unconfigured database returns an explicit unavailable response.
 
 The seed command refuses to overwrite an existing owner. Provider keys are read only from environment variables and are never persisted as plaintext. `ALLOW_PAID_AI` and `ALLOW_PAID_SERVICES` default to `false`.
 
@@ -38,4 +39,4 @@ npm run typecheck
 npm test
 ```
 
-Local PostgreSQL was not detected during initial setup, so database migrations and authenticated database flows require the operator to install/configure PostgreSQL before they can be exercised.
+Use the configured PostgreSQL connection for migrations and authenticated database flows. Keep all connection credentials in the ignored local `.env` file.

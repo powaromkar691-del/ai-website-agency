@@ -4,8 +4,9 @@ import { AgencyShell } from "./components/agency-shell";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "AgencyOS | See the shape of the work",
-  description: "A clear view of discovery, research, and website production.",
+  title: "Northstar Studio | AI agency operations",
+  description:
+    "An AI-assisted agency workspace for business discovery, evidence-backed research, lead management, website production, quality review, and deployment tracking.",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
