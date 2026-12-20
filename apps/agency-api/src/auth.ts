@@ -31,8 +31,15 @@ export async function authenticate(
     return reply.code(503).send({ error: "DATABASE_UNAVAILABLE" });
   }
 
+  const token = request.cookies.agency_session;
+  if (!token) return reply.code(401).send({ error: "AUTHENTICATION_REQUIRED" });
+
+  let session;
   try {
-    await database.$queryRaw`SELECT 1`;
+    session = await database.session.findUnique({
+      where: { tokenHash: hashToken(token) },
+      include: { user: true, workspace: true },
+    });
   } catch (error) {
     request.log.warn(
       { errorName: error instanceof Error ? error.name : "UnknownError" },
@@ -40,14 +47,6 @@ export async function authenticate(
     );
     return reply.code(503).send({ error: "DATABASE_UNAVAILABLE" });
   }
-
-  const token = request.cookies.agency_session;
-  if (!token) return reply.code(401).send({ error: "AUTHENTICATION_REQUIRED" });
-
-  const session = await database.session.findUnique({
-    where: { tokenHash: hashToken(token) },
-    include: { user: true, workspace: true },
-  });
 
   if (!session || session.expiresAt <= new Date() || session.user.disabledAt) {
     if (session) await database.session.delete({ where: { id: session.id } });

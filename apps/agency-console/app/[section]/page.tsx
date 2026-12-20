@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { WorkspaceSessionUnavailable } from "../components/session-unavailable";
 import { SectionWorkspace } from "../components/section-workspace";
 import { requireWorkspaceSession } from "../lib/session";
 
@@ -73,6 +74,8 @@ export default async function SectionRoute({
 
   if (!page) notFound();
 
-  await requireWorkspaceSession();
+  const session = await requireWorkspaceSession();
+  if (!session) return <WorkspaceSessionUnavailable retryHref={`/${section}`} />;
+
   return <SectionWorkspace section={section} title={page.title} description={page.description} />;
 }

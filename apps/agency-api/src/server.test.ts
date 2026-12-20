@@ -129,11 +129,25 @@ describe("agency API", () => {
     expect(response.json()).toEqual({ error: "DATABASE_UNAVAILABLE" });
   });
 
-  it("reports an unreachable configured database before checking a session", async () => {
+  it("returns an unauthenticated response without querying a configured database", async () => {
     app = createServer({
       database: createDatabase("postgresql://test:test@127.0.0.1:1/agency?connect_timeout=1"),
     });
     const response = await app.inject({ method: "GET", url: "/api/v1/dashboard" });
+
+    expect(response.statusCode).toBe(401);
+    expect(response.json()).toEqual({ error: "AUTHENTICATION_REQUIRED" });
+  });
+
+  it("reports database outages when verifying a presented session", async () => {
+    app = createServer({
+      database: createDatabase("postgresql://test:test@127.0.0.1:1/agency?connect_timeout=1"),
+    });
+    const response = await app.inject({
+      method: "GET",
+      url: "/api/v1/dashboard",
+      headers: { cookie: "agency_session=presented-session-token" },
+    });
 
     expect(response.statusCode).toBe(503);
     expect(response.json()).toEqual({ error: "DATABASE_UNAVAILABLE" });

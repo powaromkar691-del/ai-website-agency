@@ -30,7 +30,7 @@ export async function getWorkspaceSession(): Promise<SessionState> {
   try {
     const response = await fetch(new URL("/api/v1/auth/me", baseUrl), {
       cache: "no-store",
-      signal: AbortSignal.timeout(2500),
+      signal: AbortSignal.timeout(10_000),
       headers: { cookie: cookieStore.toString() },
     });
     if (response.status === 401) return { status: "unauthenticated" };
@@ -51,8 +51,6 @@ export async function getWorkspaceSession(): Promise<SessionState> {
 export async function requireWorkspaceSession() {
   const session = await getWorkspaceSession();
   if (session.status === "unauthenticated") redirect("/login");
-  if (session.status === "unavailable") {
-    throw new Error("Could not verify the workspace session. Protected content is blocked.");
-  }
+  if (session.status === "unavailable") return null;
   return { user: session.user, workspaceName: session.workspaceName };
 }
