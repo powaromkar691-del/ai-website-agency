@@ -18,6 +18,7 @@ import {
 } from "./discovery/overpass.js";
 import { createDatabase, type AgencyDatabase } from "./database.js";
 import { env } from "./env.js";
+import { registerWorkspaceRoutes } from "./workspace-routes.js";
 
 const loginSchema = z.object({
   email: z.email().max(254).transform((email) => email.trim().toLowerCase()),
@@ -332,6 +333,8 @@ export function createServer(options: ServerOptions = {}): FastifyInstance {
       }
     },
   );
+
+  registerWorkspaceRoutes(app, database, aiRouter);
 
   return app;
 }

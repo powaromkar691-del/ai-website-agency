@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { SectionPage } from "../components/section-page";
+import { SectionWorkspace } from "../components/section-workspace";
 
 const sections: Record<string, { title: string; description: string }> = {
   discovery: {
@@ -19,8 +19,8 @@ const sections: Record<string, { title: string; description: string }> = {
     description: "Manage eligibility, drafts, suppression and owner-controlled sending.",
   },
   inbox: {
-    title: "Customer inbox",
-    description: "Review conversations retrieved from connected, authorized providers.",
+    title: "Workspace notifications",
+    description: "Review system notifications and acknowledge them individually.",
   },
   customers: {
     title: "Customers",
@@ -70,5 +70,5 @@ export default async function SectionRoute({
 
   if (!page) notFound();
 
-  return <SectionPage title={page.title} description={page.description} />;
+  return <SectionWorkspace section={section} title={page.title} description={page.description} />;
 }

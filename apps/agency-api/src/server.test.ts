@@ -1,6 +1,29 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { createServer } from "./server.js";
 
+const workspaceRoutes = [
+  ["GET", "/api/v1/leads?limit=5"],
+  ["PATCH", "/api/v1/leads/lead-id/status"],
+  ["GET", "/api/v1/research?limit=5"],
+  ["POST", "/api/v1/research"],
+  ["GET", "/api/v1/outreach/eligibility?limit=5"],
+  ["POST", "/api/v1/outreach/eligibility"],
+  ["GET", "/api/v1/inbox?unreadOnly=true"],
+  ["PATCH", "/api/v1/inbox/notification-id/read"],
+  ["GET", "/api/v1/customers?limit=5"],
+  ["POST", "/api/v1/customers"],
+  ["GET", "/api/v1/projects?limit=5"],
+  ["POST", "/api/v1/projects"],
+  ["POST", "/api/v1/website-studio/blueprint"],
+  ["GET", "/api/v1/deployments?limit=5"],
+  ["GET", "/api/v1/analytics?days=30"],
+  ["GET", "/api/v1/automations?limit=5"],
+  ["POST", "/api/v1/automations"],
+  ["GET", "/api/v1/activity?limit=5"],
+  ["GET", "/api/v1/settings"],
+  ["PUT", "/api/v1/settings"],
+] as const;
+
 describe("agency API", () => {
   let app: ReturnType<typeof createServer> | undefined;
 
@@ -35,5 +58,13 @@ describe("agency API", () => {
 
     expect(response.statusCode).toBe(400);
     expect(response.json()).toEqual({ error: "INVALID_LOGIN_REQUEST" });
+  });
+
+  it.each(workspaceRoutes)("registers the workspace operation %s %s", async (method, url) => {
+    app = createServer({ database: null });
+    const response = await app.inject({ method, url });
+
+    expect(response.statusCode).toBe(503);
+    expect(response.json()).toEqual({ error: "DATABASE_UNAVAILABLE" });
   });
 });
