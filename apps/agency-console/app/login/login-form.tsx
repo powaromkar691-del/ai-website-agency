@@ -20,6 +20,8 @@ const heroVideoUrl = "https://designerstephen.github.io/public-assets/videos/obs
 export function LoginForm() {
   const router = useRouter();
   const videoRef = useRef<HTMLVideoElement>(null);
+  const [displayName, setDisplayName] = useState("");
+  const [workspaceName, setWorkspaceName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -51,7 +53,9 @@ export function LoginForm() {
         method: "POST",
         headers: { "content-type": "application/json" },
         credentials: "same-origin",
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify(mode === "register"
+          ? { displayName, workspaceName, email, password }
+          : { email, password }),
       });
 
       if (!response.ok) {
@@ -62,8 +66,12 @@ export function LoginForm() {
             : response.status === 409
               ? "An account with this email already exists. Sign in instead."
               : response.status === 400 && mode === "register"
-                ? "Use a valid email address and a password with at least 12 characters."
-            : "Sign-in could not be completed. Check the API setup and try again.";
+                ? "Enter your name, workspace name, a valid email, and a password with at least 12 characters."
+                : response.status === 400
+                  ? "Enter a valid email address and password."
+                  : response.status === 429
+                    ? "Too many attempts. Wait a moment, then try again."
+                    : "The server could not complete sign-in. Please try again.";
         setError(message);
         setOfferRegistration(response.status === 401 && mode === "login");
         return;
@@ -133,6 +141,40 @@ export function LoginForm() {
             </div>
 
             <form className="observe-form" onSubmit={submit}>
+              {mode === "register" && (
+                <>
+                  <label className="observe-field">
+                    <span>Your name</span>
+                    <span className="observe-input liquid-glass">
+                      <input
+                        autoComplete="name"
+                        maxLength={80}
+                        minLength={2}
+                        onChange={(event) => setDisplayName(event.target.value)}
+                        placeholder="Your name"
+                        required
+                        value={displayName}
+                      />
+                    </span>
+                  </label>
+
+                  <label className="observe-field">
+                    <span>Workspace name</span>
+                    <span className="observe-input liquid-glass">
+                      <input
+                        autoComplete="organization"
+                        maxLength={100}
+                        minLength={2}
+                        onChange={(event) => setWorkspaceName(event.target.value)}
+                        placeholder="Your studio or agency"
+                        required
+                        value={workspaceName}
+                      />
+                    </span>
+                  </label>
+                </>
+              )}
+
               <label className="observe-field">
                 <span>Work email</span>
                 <span className="observe-input liquid-glass">

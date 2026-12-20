@@ -24,9 +24,13 @@ npm run db:migrate
 npm run dev
 ```
 
-Account registration in the console creates an owner and workspace automatically. `npm run db:seed` remains available for an explicit initial-owner bootstrap and refuses to overwrite an existing account.
+Account registration in the console collects a display name and workspace name, creates an owner and workspace automatically, and shows that profile in the dashboard. `npm run db:seed` remains available for an explicit initial-owner bootstrap and refuses to overwrite an existing account.
 
-The API listens on `http://127.0.0.1:4000`. Health is available at `/api/v1/health`. `POST /api/v1/auth/register` creates a new owner workspace, stores only a bcrypt password hash, and establishes a session. Dashboard metrics and workspace operations require a valid authenticated session and are read from PostgreSQL; an unconfigured database returns an explicit unavailable response.
+The API listens on `http://127.0.0.1:4000`. Health is available at `/api/v1/health`. `POST /api/v1/auth/register` creates a named owner workspace, stores only a bcrypt password hash, and establishes a session. Dashboard metrics and workspace operations require a valid authenticated session and are read from PostgreSQL; an unconfigured database returns an explicit unavailable response.
+
+Business discovery resolves submitted city names with Nominatim, rate-limits geocoding requests, caches city bounds for 24 hours, and queries OpenStreetMap's public Overpass service. The default mirror is configurable through `OVERPASS_API_URL`; `OVERPASS_FALLBACK_API_URL` is tried after timeouts or unavailable responses. Discovery creates workspace leads from the returned businesses but does not send outreach automatically.
+
+NVIDIA NIM is already available through the provider router when configured with `NVIDIA_NIM_API_KEY` and `NVIDIA_NIM_MODEL`. Paid providers remain disabled unless `ALLOW_PAID_AI=true` and a positive `MAX_MONTHLY_SPEND` are explicitly set.
 
 The seed command refuses to overwrite an existing owner. Provider keys are read only from environment variables and are never persisted as plaintext. `ALLOW_PAID_AI` and `ALLOW_PAID_SERVICES` default to `false`.
 

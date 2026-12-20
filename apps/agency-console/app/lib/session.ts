@@ -7,12 +7,18 @@ const sessionSchema = z.object({
     id: z.string(),
     email: z.email(),
     role: z.enum(["OWNER", "ADMINISTRATOR", "OPERATOR"]),
+    displayName: z.string().nullable(),
   }),
   workspaceId: z.string(),
+  workspaceName: z.string(),
 });
 
 type SessionState =
-  | { status: "authenticated"; user: z.infer<typeof sessionSchema>["user"] }
+  | {
+      status: "authenticated";
+      user: z.infer<typeof sessionSchema>["user"];
+      workspaceName: string;
+    }
   | { status: "unauthenticated" }
   | { status: "unavailable" };
 
@@ -32,7 +38,11 @@ export async function getWorkspaceSession(): Promise<SessionState> {
 
     const parsed = sessionSchema.safeParse(await response.json());
     if (!parsed.success) return { status: "unavailable" };
-    return { status: "authenticated", user: parsed.data.user };
+    return {
+      status: "authenticated",
+      user: parsed.data.user,
+      workspaceName: parsed.data.workspaceName,
+    };
   } catch {
     return { status: "unavailable" };
   }
@@ -44,5 +54,5 @@ export async function requireWorkspaceSession() {
   if (session.status === "unavailable") {
     throw new Error("Could not verify the workspace session. Protected content is blocked.");
   }
-  return session.user;
+  return { user: session.user, workspaceName: session.workspaceName };
 }

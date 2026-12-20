@@ -92,6 +92,8 @@ export function AgencyShell({ children }: { children: ReactNode }) {
   const [query, setQuery] = useState("");
   const [lightTheme, setLightTheme] = useState(false);
   const [accountEmail, setAccountEmail] = useState("");
+  const [accountName, setAccountName] = useState("");
+  const [workspaceName, setWorkspaceName] = useState("Agency workspace");
   const [profileError, setProfileError] = useState("");
   const [signingOut, setSigningOut] = useState(false);
   const [connectionLabel, setConnectionLabel] = useState<ConnectionLabel>("Checking API connection");
@@ -170,7 +172,13 @@ export function AgencyShell({ children }: { children: ReactNode }) {
           return;
         }
         const payload: unknown = await response.json();
-        setAccountEmail(isSessionPayload(payload) ? payload.user.email : "Session could not be verified");
+        if (isSessionPayload(payload)) {
+          setAccountEmail(payload.user.email);
+          setAccountName(payload.user.displayName?.trim() || payload.user.email.split("@", 1)[0]);
+          setWorkspaceName(payload.workspaceName);
+        } else {
+          setAccountEmail("Session could not be verified");
+        }
       })
       .catch(() => {
         if (!controller.signal.aborted) setAccountEmail("Session could not be verified");
@@ -279,17 +287,17 @@ export function AgencyShell({ children }: { children: ReactNode }) {
           onClick={() => setWorkspaceOpen(!workspaceOpen)}
           type="button"
         >
-          <span className="workspace-avatar">N</span>
+          <span className="workspace-avatar">{getInitials(workspaceName, 1)}</span>
           <span className="workspace-copy">
-            <strong>Agency workspace</strong>
+            <strong>{workspaceName}</strong>
             <small>{accountEmail || "Signed-in account"}</small>
           </span>
           <ChevronDown aria-hidden="true" className="workspace-chevron" size={15} />
         </button>
         {workspaceOpen && (
           <div className="workspace-menu">
-            <strong>Authenticated workspace</strong>
-            <span>Signed in as {accountEmail || "your workspace account"}.</span>
+            <strong>{workspaceName}</strong>
+            <span>Signed in as {accountName || "your workspace account"}{accountEmail ? ` (${accountEmail})` : ""}.</span>
           </div>
         )}
 
@@ -314,10 +322,10 @@ export function AgencyShell({ children }: { children: ReactNode }) {
             <kbd>⌘ K</kbd>
           </button>
           <div className="sidebar-account">
-            <span className="account-avatar">NS</span>
+            <span className="account-avatar">{getInitials(accountName)}</span>
             <span className="account-copy">
-              <strong>{accountEmail || "Signed-in account"}</strong>
-              <small>Active session</small>
+              <strong>{accountName || "Signed-in account"}</strong>
+              <small>{accountEmail || "Active session"}</small>
             </span>
           </div>
         </div>
@@ -396,15 +404,15 @@ export function AgencyShell({ children }: { children: ReactNode }) {
               }}
               type="button"
             >
-              <span className="profile-avatar">N</span>
+              <span className="profile-avatar">{getInitials(accountName, 1)}</span>
               <ChevronDown aria-hidden="true" size={14} />
             </button>
           </div>
           {profileOpen && (
             <div className="popover profile-popover">
-              <div className="popover-heading">Workspace account</div>
+              <div className="popover-heading">{accountName || "Workspace account"}</div>
               <p>{accountEmail || "Signed-in workspace"}</p>
-              <span className="profile-note">Your account is authenticated for this workspace.</span>
+              <span className="profile-note">{workspaceName}</span>
               {profileError && <p aria-live="polite" className="profile-error" role="alert">{profileError}</p>}
               <button
                 className="profile-login-link"
@@ -486,7 +494,10 @@ function readCookie(name: string) {
   return cookie ? decodeURIComponent(cookie.slice(prefix.length)) : "";
 }
 
-function isSessionPayload(payload: unknown): payload is { user: { email: string } } {
+function isSessionPayload(payload: unknown): payload is {
+  user: { email: string; displayName: string | null };
+  workspaceName: string;
+} {
   return (
     typeof payload === "object" &&
     payload !== null &&
@@ -494,8 +505,17 @@ function isSessionPayload(payload: unknown): payload is { user: { email: string 
     typeof payload.user === "object" &&
     payload.user !== null &&
     "email" in payload.user &&
-    typeof payload.user.email === "string"
+    typeof payload.user.email === "string" &&
+    "displayName" in payload.user &&
+    (typeof payload.user.displayName === "string" || payload.user.displayName === null) &&
+    "workspaceName" in payload &&
+    typeof payload.workspaceName === "string"
   );
+}
+
+function getInitials(value: string, limit = 2) {
+  const initials = value.trim().split(/\s+/).slice(0, limit).map((part) => part[0]?.toUpperCase()).join("");
+  return initials || "NS";
 }
 
 function isHealthPayload(

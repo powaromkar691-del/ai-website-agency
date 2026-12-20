@@ -78,7 +78,12 @@ describe("agency API", () => {
     const response = await app.inject({
       method: "POST",
       url: "/api/v1/auth/register",
-      payload: { email: "new-user@example.test", password: "a-strong-password-123" },
+      payload: {
+        displayName: "New User",
+        workspaceName: "New User Studio",
+        email: "new-user@example.test",
+        password: "a-strong-password-123",
+      },
     });
 
     expect(response.statusCode).toBe(503);

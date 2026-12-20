@@ -34,7 +34,12 @@ const overpassResponseSchema = z.object({
   elements: z.array(overpassElementSchema).max(500),
 });
 
+const geocodingResponseSchema = z.array(z.object({
+  boundingbox: z.tuple([z.string(), z.string(), z.string(), z.string()]),
+}));
+
 type DiscoveryInput = z.infer<typeof discoverySearchSchema>;
+type LocationBounds = { south: number; west: number; north: number; east: number };
 type DiscoveredBusiness = {
   id: string;
   name: string;
@@ -54,19 +59,219 @@ export class DiscoverySourceError extends Error {
   }
 }
 
-export function buildOverpassQuery(input: DiscoveryInput) {
-  const country = escapeOverpassValue(input.country);
-  const city = escapeOverpassValue(input.city);
-  const cityParent = input.region
-    ? `area["name"="${escapeOverpassValue(input.region)}"]["boundary"="administrative"](area.country)->.region;\n`
-    : "";
-  const parent = input.region ? ".region" : ".country";
+const locationCache = new Map<string, { bounds: LocationBounds | null; expiresAt: number }>();
+const locationCacheTtlMs = 24 * 60 * 60 * 1000;
+const missingLocationCacheTtlMs = 60 * 60 * 1000;
+const locationCacheLimit = 500;
+let geocoderQueue = Promise.resolve();
+let geocoderLastStartedAt = 0;
 
+export async function resolveLocationBounds(
+  input: DiscoveryInput,
+  fetcher: typeof fetch = fetch,
+): Promise<LocationBounds> {
+  const cacheKey = [input.country, input.region ?? "", input.city]
+    .map((value) => value.trim().toLocaleLowerCase())
+    .join("|");
+  const cached = locationCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    if (!cached.bounds) throw new DiscoverySourceError("LOCATION_NOT_FOUND", 400);
+    return cached.bounds;
+  }
+  if (cached) locationCache.delete(cacheKey);
+
+  const url = new URL(env.NOMINATIM_API_URL);
+  url.searchParams.set("city", input.city);
+  url.searchParams.set("country", input.country);
+  if (input.region) url.searchParams.set("state", input.region);
+  url.searchParams.set("format", "jsonv2");
+  url.searchParams.set("addressdetails", "0");
+  url.searchParams.set("limit", "1");
+
+  let response: Response;
+  try {
+    await waitForGeocoderSlot();
+    response = await fetcher(url, {
+      headers: {
+        accept: "application/json",
+        "user-agent": "NorthstarStudio/1.0 (https://github.com/powaromkar691-del/ai-website-agency)",
+      },
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch (error) {
+    const timedOut =
+      error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
+    throw new DiscoverySourceError(
+      timedOut ? "GEOCODER_TIMEOUT" : "GEOCODER_UNAVAILABLE",
+      503,
+      30,
+    );
+  }
+
+  if (response.status === 429) {
+    throw new DiscoverySourceError(
+      "GEOCODER_RATE_LIMITED",
+      429,
+      parseRetryAfter(response.headers.get("retry-after")) ?? 60,
+    );
+  }
+  if (!response.ok) throw new DiscoverySourceError("GEOCODER_UNAVAILABLE", 503, 30);
+
+  let body: string;
+  try {
+    body = await response.text();
+  } catch (error) {
+    const timedOut =
+      error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
+    throw new DiscoverySourceError(
+      timedOut ? "GEOCODER_TIMEOUT" : "GEOCODER_UNAVAILABLE",
+      503,
+      30,
+    );
+  }
+  if (body.length > 100_000) {
+    throw new DiscoverySourceError("GEOCODER_INVALID_RESPONSE", 502);
+  }
+
+  let json: unknown;
+  try {
+    json = JSON.parse(body);
+  } catch {
+    throw new DiscoverySourceError("GEOCODER_INVALID_RESPONSE", 502);
+  }
+  const parsed = geocodingResponseSchema.safeParse(json);
+  if (!parsed.success) throw new DiscoverySourceError("GEOCODER_INVALID_RESPONSE", 502);
+  const result = parsed.data[0];
+  if (!result) {
+    cacheLocation(cacheKey, null, missingLocationCacheTtlMs);
+    throw new DiscoverySourceError("LOCATION_NOT_FOUND", 400);
+  }
+
+  const [south, north, west, east] = result.boundingbox.map(Number);
+  if (
+    ![south, north, west, east].every(Number.isFinite) ||
+    south < -90 || north > 90 || west < -180 || east > 180 ||
+    south >= north || west >= east
+  ) {
+    throw new DiscoverySourceError("GEOCODER_INVALID_RESPONSE", 502);
+  }
+
+  const bounds = { south, west, north, east };
+  cacheLocation(cacheKey, bounds, locationCacheTtlMs);
+  return bounds;
+}
+
+function cacheLocation(cacheKey: string, bounds: LocationBounds | null, ttlMs: number) {
+  if (locationCache.size >= locationCacheLimit) {
+    const oldestKey = locationCache.keys().next().value;
+    if (oldestKey) locationCache.delete(oldestKey);
+  }
+  locationCache.set(cacheKey, { bounds, expiresAt: Date.now() + ttlMs });
+}
+
+async function waitForGeocoderSlot() {
+  const previous = geocoderQueue;
+  let release = () => {};
+  geocoderQueue = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await previous;
+  try {
+    const delay = Math.max(0, geocoderLastStartedAt + 1000 - Date.now());
+    if (delay > 0) await new Promise<void>((resolve) => setTimeout(resolve, delay));
+    geocoderLastStartedAt = Date.now();
+  } finally {
+    release();
+  }
+}
+
+export async function fetchOverpassElements(
+  input: DiscoveryInput,
+  bounds: LocationBounds,
+  fetcher: typeof fetch = fetch,
+  endpoints: readonly string[] = [env.OVERPASS_API_URL, env.OVERPASS_FALLBACK_API_URL],
+) {
+  const uniqueEndpoints = [...new Set(endpoints)];
+  let lastError: DiscoverySourceError | undefined;
+
+  for (const endpoint of uniqueEndpoints) {
+    try {
+      const response = await fetcher(endpoint, {
+        method: "POST",
+        headers: {
+          "content-type": "application/x-www-form-urlencoded",
+          "user-agent": "NorthstarStudio/1.0 business-discovery",
+        },
+        body: new URLSearchParams({ data: buildOverpassQuery(input, bounds) }),
+        signal: AbortSignal.timeout(25_000),
+      });
+
+      if (response.status === 429) {
+        throw new DiscoverySourceError(
+          "OVERPASS_RATE_LIMITED",
+          429,
+          parseRetryAfter(response.headers.get("retry-after")),
+        );
+      }
+      if (!response.ok) {
+        const timedOut = response.status === 408 || response.status === 504;
+        lastError = new DiscoverySourceError(
+          timedOut ? "OVERPASS_TIMEOUT" : "OVERPASS_UNAVAILABLE",
+          503,
+          timedOut ? 30 : undefined,
+        );
+        continue;
+      }
+
+      const body = await response.text();
+      if (body.length > 2_000_000) {
+        throw new DiscoverySourceError("OVERPASS_RESPONSE_TOO_LARGE", 502);
+      }
+
+      let json: unknown;
+      try {
+        json = JSON.parse(body);
+      } catch {
+        const isJson = response.headers.get("content-type")?.toLowerCase().includes("json");
+        lastError = new DiscoverySourceError(
+          isJson ? "OVERPASS_INVALID_RESPONSE" : "OVERPASS_UNAVAILABLE",
+          isJson ? 502 : 503,
+          isJson ? undefined : 30,
+        );
+        continue;
+      }
+      const parsedResponse = overpassResponseSchema.safeParse(json);
+      if (!parsedResponse.success) {
+        lastError = new DiscoverySourceError("OVERPASS_INVALID_RESPONSE", 502);
+        continue;
+      }
+
+      return parsedResponse.data.elements;
+    } catch (error) {
+      if (error instanceof DiscoverySourceError) {
+        if (error.httpStatus === 429 || error.code === "OVERPASS_RESPONSE_TOO_LARGE") {
+          throw error;
+        }
+        lastError = error;
+      } else {
+        const timedOut =
+          error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
+        lastError = new DiscoverySourceError(
+          timedOut ? "OVERPASS_TIMEOUT" : "OVERPASS_UNAVAILABLE",
+          503,
+          30,
+        );
+      }
+    }
+  }
+
+  throw lastError ?? new DiscoverySourceError("OVERPASS_UNAVAILABLE", 503, 30);
+}
+
+export function buildOverpassQuery(input: DiscoveryInput, bounds: LocationBounds) {
   return [
-    "[out:json][timeout:20];",
-    `area["name"="${country}"]["boundary"="administrative"]["admin_level"="2"]->.country;`,
-    cityParent + `area["name"="${city}"]["boundary"="administrative"](area${parent})->.city;`,
-    `nwr["name"]${categoryFilters[input.category]}(area.city);`,
+    `[out:json][timeout:20][bbox:${bounds.south},${bounds.west},${bounds.north},${bounds.east}];`,
+    `nwr["name"]${categoryFilters[input.category]};`,
     `out center tags ${input.limit};`,
   ].join("\n");
 }
@@ -95,42 +300,9 @@ export async function discoverBusinesses(
   });
 
   try {
-    const response = await fetcher(env.OVERPASS_API_URL, {
-      method: "POST",
-      headers: {
-        "content-type": "application/x-www-form-urlencoded",
-        "user-agent": "NorthstarStudio/1.0 business-discovery",
-      },
-      body: new URLSearchParams({ data: buildOverpassQuery(input) }),
-      signal: AbortSignal.timeout(25_000),
-    });
-
-    if (!response.ok) {
-      const retryAfterSeconds = parseRetryAfter(response.headers.get("retry-after"));
-      throw new DiscoverySourceError(
-        response.status === 429 ? "OVERPASS_RATE_LIMITED" : "OVERPASS_UNAVAILABLE",
-        response.status === 429 ? 429 : 503,
-        retryAfterSeconds,
-      );
-    }
-
-    const body = await response.text();
-    if (body.length > 2_000_000) {
-      throw new DiscoverySourceError("OVERPASS_RESPONSE_TOO_LARGE", 502);
-    }
-
-    let json: unknown;
-    try {
-      json = JSON.parse(body);
-    } catch {
-      throw new DiscoverySourceError("OVERPASS_INVALID_RESPONSE", 502);
-    }
-    const parsedResponse = overpassResponseSchema.safeParse(json);
-    if (!parsedResponse.success) {
-      throw new DiscoverySourceError("OVERPASS_INVALID_RESPONSE", 502);
-    }
-
-    const eligibleElements = parsedResponse.data.elements.filter(
+    const bounds = await resolveLocationBounds(input, fetcher);
+    const overpassElements = await fetchOverpassElements(input, bounds, fetcher);
+    const eligibleElements = overpassElements.filter(
       (element) => element.tags.name?.trim(),
     );
     const persisted = await database.$transaction(async (transaction) => {
@@ -237,7 +409,20 @@ export async function discoverBusinesses(
         });
       }
 
-      return { discoveredCount, duplicateCount, businesses };
+      const leadsCreatedCount = await transaction.lead.createMany({
+        data: businesses.map((business) => ({
+          workspaceId,
+          businessId: business.id,
+        })),
+        skipDuplicates: true,
+      });
+
+      return {
+        discoveredCount,
+        duplicateCount,
+        leadsCreatedCount: leadsCreatedCount.count,
+        businesses,
+      };
     });
 
     await database.workflowExecution.update({
@@ -247,6 +432,7 @@ export async function discoverBusinesses(
         output: {
           discoveredCount: persisted.discoveredCount,
           duplicateCount: persisted.duplicateCount,
+          leadsCreatedCount: persisted.leadsCreatedCount,
           resultCount: persisted.businesses.length,
         },
         completedAt: new Date(),
@@ -319,10 +505,6 @@ function isPrivateHost(hostname: string) {
   }
 
   return false;
-}
-
-function escapeOverpassValue(value: string) {
-  return value.replace(/[\u0000-\u001f\u007f]/g, "").replace(/\\/g, "\\\\").replace(/"/g, '\\"');
 }
 
 function parseRetryAfter(value: string | null) {

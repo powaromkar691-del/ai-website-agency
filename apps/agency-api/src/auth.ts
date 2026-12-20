@@ -7,8 +7,10 @@ export type AuthContext = {
   sessionId: string;
   userId: string;
   workspaceId: string;
+  workspaceName: string;
   role: "OWNER" | "ADMINISTRATOR" | "OPERATOR";
   email: string;
+  displayName: string | null;
   csrfTokenHash: string;
 };
 
@@ -44,7 +46,7 @@ export async function authenticate(
 
   const session = await database.session.findUnique({
     where: { tokenHash: hashToken(token) },
-    include: { user: true },
+    include: { user: true, workspace: true },
   });
 
   if (!session || session.expiresAt <= new Date() || session.user.disabledAt) {
@@ -73,8 +75,10 @@ export async function authenticate(
     sessionId: session.id,
     userId: session.user.id,
     workspaceId: session.workspaceId,
+    workspaceName: session.workspace.name,
     role: session.user.role,
     email: session.user.email,
+    displayName: session.user.displayName,
     csrfTokenHash: session.csrfTokenHash,
   };
 }

@@ -27,6 +27,8 @@ const loginSchema = z.object({
   password: z.string().min(1).max(256),
 });
 const registrationSchema = z.object({
+  displayName: z.string().trim().min(2).max(80),
+  workspaceName: z.string().trim().min(2).max(100),
   email: z.email().max(254).transform((email) => email.trim().toLowerCase()),
   password: z.string().min(12).max(256),
 });
@@ -129,6 +131,8 @@ export function createServer(options: ServerOptions = {}): FastifyInstance {
 
       try {
         registration = await createRegistration(database, {
+          displayName: parsed.data.displayName,
+          workspaceName: parsed.data.workspaceName,
           email: parsed.data.email,
           passwordHash,
           sessionToken,
@@ -147,9 +151,11 @@ export function createServer(options: ServerOptions = {}): FastifyInstance {
         user: {
           id: registration.user.id,
           email: registration.user.email,
+          displayName: registration.user.displayName,
           role: registration.user.role,
         },
         workspaceId: registration.workspaceId,
+        workspaceName: registration.workspaceName,
         csrfToken,
         expiresAt: registration.session.expiresAt.toISOString(),
       });
@@ -176,7 +182,10 @@ export function createServer(options: ServerOptions = {}): FastifyInstance {
         return reply.code(503).send({ error: "DATABASE_UNAVAILABLE" });
       }
 
-      const user = await database.user.findUnique({ where: { email: parsed.data.email } });
+      const user = await database.user.findUnique({
+        where: { email: parsed.data.email },
+        include: { workspace: { select: { name: true } } },
+      });
       const passwordMatches = user
         ? await (await import("bcryptjs")).compare(parsed.data.password, user.passwordHash)
         : false;
@@ -212,8 +221,14 @@ export function createServer(options: ServerOptions = {}): FastifyInstance {
 
       setSessionCookies(reply, sessionToken, csrfToken, session.expiresAt);
       return reply.send({
-        user: { id: user.id, email: user.email, role: user.role },
+        user: {
+          id: user.id,
+          email: user.email,
+          displayName: user.displayName,
+          role: user.role,
+        },
         workspaceId: user.workspaceId,
+        workspaceName: user.workspace.name,
         csrfToken,
         expiresAt: session.expiresAt.toISOString(),
       });
@@ -227,9 +242,11 @@ export function createServer(options: ServerOptions = {}): FastifyInstance {
       user: {
         id: request.auth!.userId,
         email: request.auth!.email,
+        displayName: request.auth!.displayName,
         role: request.auth!.role,
       },
       workspaceId: request.auth!.workspaceId,
+      workspaceName: request.auth!.workspaceName,
     }),
   );
 
@@ -412,6 +429,8 @@ export function createServer(options: ServerOptions = {}): FastifyInstance {
 async function createRegistration(
   database: AgencyDatabase,
   input: {
+    displayName: string;
+    workspaceName: string;
     email: string;
     passwordHash: string;
     sessionToken: string;
@@ -422,10 +441,11 @@ async function createRegistration(
   return database.$transaction(async (transaction) => {
     const workspace = await transaction.workspace.create({
       data: {
-        name: `${input.email.split("@", 1)[0]} workspace`,
+        name: input.workspaceName,
         users: {
           create: {
             email: input.email,
+            displayName: input.displayName,
             passwordHash: input.passwordHash,
             role: "OWNER",
           },
@@ -454,7 +474,7 @@ async function createRegistration(
       },
     });
 
-    return { workspaceId: workspace.id, user, session };
+    return { workspaceId: workspace.id, workspaceName: workspace.name, user, session };
   });
 }
 

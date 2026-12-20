@@ -29,16 +29,24 @@ function formatMetric(value: number | undefined, suffix = "") {
   return `${new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 }).format(value)}${suffix}`;
 }
 
-export function DashboardOverview({ result }: { result: DashboardResult }) {
+export function DashboardOverview({
+  displayName,
+  result,
+  workspaceName,
+}: {
+  displayName: string;
+  result: DashboardResult;
+  workspaceName: string;
+}) {
   const values = result.ok ? result.data.metrics : undefined;
 
   return (
     <div className="dashboard-page">
       <section className="page-heading overview-heading">
         <div>
-          <div className="eyebrow"><span className="eyebrow-dot" /> AGENCY OVERVIEW</div>
-          <h1>Agency overview<span className="heading-period">.</span></h1>
-          <p>Your agency at a glance. Metrics are shown only when returned by the connected API.</p>
+          <div className="eyebrow"><span className="eyebrow-dot" /> {workspaceName}</div>
+          <h1>Welcome, {displayName}<span className="heading-period">.</span></h1>
+          <p>Your workspace at a glance. Metrics are shown only when returned by the connected API.</p>
         </div>
         <div className="heading-actions">
           <Link className="button button-primary" href="/discovery">

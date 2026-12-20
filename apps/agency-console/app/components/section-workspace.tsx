@@ -431,7 +431,12 @@ function OperationCard({ operation }: { operation: Operation }) {
       <div className="section-workbench-heading">
         <div>
           <h2>{operation.title}</h2>
-          <p>{operation.description}</p>
+          <p>
+            {operation.description}
+            {operation.id === "search" && (
+              <> Map data &copy; <a href="https://www.openstreetmap.org/copyright" rel="noreferrer" target="_blank">OpenStreetMap contributors</a>.</>
+            )}
+          </p>
         </div>
       </div>
       <form className="section-workbench-form" onSubmit={run}>
@@ -501,6 +506,11 @@ function messageForError(code: string, status: number) {
   if (status === 403) return "Your workspace role does not allow this action.";
   if (status === 503 && code === "DATABASE_UNAVAILABLE") return "The database is unavailable. The request was not completed.";
   if (status === 503 && code === "AI_PROVIDERS_UNAVAILABLE") return "No configured AI provider completed this request.";
+  if (code === "LOCATION_NOT_FOUND") return "No matching city was found for that country. Check the spelling and try again.";
+  if (code.startsWith("GEOCODER_")) return "The city lookup service is temporarily unavailable. Try again shortly.";
+  if (code === "OVERPASS_RATE_LIMITED") return "The business search service is rate-limiting requests. Wait a moment and try again.";
+  if (code === "OVERPASS_TIMEOUT" || code === "OVERPASS_UNAVAILABLE") return "The business search service is temporarily unavailable. Try again shortly.";
+  if (code === "OVERPASS_INVALID_RESPONSE" || code === "OVERPASS_RESPONSE_TOO_LARGE") return "The business search service returned unusable results. Try a smaller search.";
   if (status === 404) return "The selected record was not found in this workspace.";
   return code ? `The operation could not be completed (${code}).` : `The API returned HTTP ${status}.`;
 }
