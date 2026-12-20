@@ -15,6 +15,7 @@ import {
   Globe2,
   Inbox,
   LayoutDashboard,
+  LogOut,
   Menu,
   Moon,
   Search,
@@ -27,7 +28,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ObserveMark } from "./observe-mark";
 
@@ -81,6 +82,7 @@ const groups: NavGroup[] = [
 
 export function AgencyShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
@@ -89,6 +91,9 @@ export function AgencyShell({ children }: { children: ReactNode }) {
   const [profileOpen, setProfileOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [lightTheme, setLightTheme] = useState(false);
+  const [accountEmail, setAccountEmail] = useState("");
+  const [profileError, setProfileError] = useState("");
+  const [signingOut, setSigningOut] = useState(false);
   const [connectionLabel, setConnectionLabel] = useState<ConnectionLabel>("Checking API connection");
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -145,6 +150,63 @@ export function AgencyShell({ children }: { children: ReactNode }) {
 
     return () => controller.abort();
   }, [pathname]);
+
+  useEffect(() => {
+    if (pathname === "/login") return;
+    const controller = new AbortController();
+
+    fetch("/api/v1/auth/me", {
+      cache: "no-store",
+      credentials: "same-origin",
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        if (response.status === 401) {
+          router.replace("/login");
+          return;
+        }
+        if (!response.ok) {
+          setAccountEmail("Session could not be verified");
+          return;
+        }
+        const payload: unknown = await response.json();
+        setAccountEmail(isSessionPayload(payload) ? payload.user.email : "Session could not be verified");
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setAccountEmail("Session could not be verified");
+      });
+
+    return () => controller.abort();
+  }, [pathname, router]);
+
+  async function signOut() {
+    setProfileError("");
+    const csrfToken = readCookie("agency_csrf");
+    if (!csrfToken) {
+      setProfileError("Refresh the page and try signing out again.");
+      return;
+    }
+
+    setSigningOut(true);
+    try {
+      const response = await fetch("/api/v1/auth/logout", {
+        method: "POST",
+        headers: { "x-csrf-token": csrfToken },
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      if (!response.ok) {
+        setProfileError("Sign out could not be completed. Please try again.");
+        return;
+      }
+      router.replace("/login");
+      router.refresh();
+    } catch {
+      setProfileError("The agency API could not be reached. Please try again.");
+    } finally {
+      setSigningOut(false);
+    }
+  }
 
   function toggleTheme() {
     const next = !lightTheme;
@@ -219,15 +281,15 @@ export function AgencyShell({ children }: { children: ReactNode }) {
         >
           <span className="workspace-avatar">N</span>
           <span className="workspace-copy">
-            <strong>Northstar Studio</strong>
-            <small>Workspace preview</small>
+            <strong>Agency workspace</strong>
+            <small>{accountEmail || "Signed-in account"}</small>
           </span>
           <ChevronDown aria-hidden="true" className="workspace-chevron" size={15} />
         </button>
         {workspaceOpen && (
           <div className="workspace-menu">
-            <strong>Preview workspace</strong>
-            <span>Authentication and workspace accounts are not connected yet.</span>
+            <strong>Authenticated workspace</strong>
+            <span>Signed in as {accountEmail || "your workspace account"}.</span>
           </div>
         )}
 
@@ -254,8 +316,8 @@ export function AgencyShell({ children }: { children: ReactNode }) {
           <div className="sidebar-account">
             <span className="account-avatar">OS</span>
             <span className="account-copy">
-              <strong>Local preview</strong>
-              <small>Setup incomplete</small>
+              <strong>{accountEmail || "Signed-in account"}</strong>
+              <small>Active session</small>
             </span>
           </div>
         </div>
@@ -340,12 +402,19 @@ export function AgencyShell({ children }: { children: ReactNode }) {
           </div>
           {profileOpen && (
             <div className="popover profile-popover">
-              <div className="popover-heading">Northstar Studio</div>
-              <p>Local preview mode</p>
-              <span className="profile-note">Use your workspace owner account to access live agency data.</span>
-              <Link className="profile-login-link" href="/login" onClick={() => setProfileOpen(false)}>
-                Sign in to workspace
-              </Link>
+              <div className="popover-heading">Workspace account</div>
+              <p>{accountEmail || "Signed-in workspace"}</p>
+              <span className="profile-note">Your account is authenticated for this workspace.</span>
+              {profileError && <p aria-live="polite" className="profile-error" role="alert">{profileError}</p>}
+              <button
+                className="profile-login-link"
+                disabled={signingOut}
+                onClick={signOut}
+                type="button"
+              >
+                <LogOut aria-hidden="true" size={14} />
+                {signingOut ? "Signing out..." : "Sign out"}
+              </button>
             </div>
           )}
         </header>
@@ -408,6 +477,24 @@ export function AgencyShell({ children }: { children: ReactNode }) {
         </div>
       )}
     </div>
+  );
+}
+
+function readCookie(name: string) {
+  const prefix = `${name}=`;
+  const cookie = document.cookie.split("; ").find((item) => item.startsWith(prefix));
+  return cookie ? decodeURIComponent(cookie.slice(prefix.length)) : "";
+}
+
+function isSessionPayload(payload: unknown): payload is { user: { email: string } } {
+  return (
+    typeof payload === "object" &&
+    payload !== null &&
+    "user" in payload &&
+    typeof payload.user === "object" &&
+    payload.user !== null &&
+    "email" in payload.user &&
+    typeof payload.user.email === "string"
   );
 }
 

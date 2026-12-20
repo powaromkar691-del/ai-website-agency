@@ -2,6 +2,7 @@ import "dotenv/config";
 import bcrypt from "bcryptjs";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../generated/client/index.js";
+import { initialWorkspaceSettings } from "../src/workspace-defaults.js";
 
 const databaseUrl = process.env.DATABASE_URL;
 const ownerEmail = process.env.AGENCY_OWNER_EMAIL?.trim().toLowerCase();
@@ -34,15 +35,7 @@ try {
           role: "OWNER",
         },
       },
-      systemSettings: {
-        create: [
-          { key: "outbound.enabled", value: false },
-          { key: "allowPaidAI", value: false },
-          { key: "allowPaidServices", value: false },
-          { key: "maxMonthlySpend", value: 0 },
-          { key: "automation.paused", value: true },
-        ],
-      },
+      systemSettings: { create: initialWorkspaceSettings },
     },
   });
   console.log("Created the initial owner and workspace.");

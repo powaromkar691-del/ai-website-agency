@@ -1,10 +1,12 @@
 import { cookies } from "next/headers";
 import { DashboardOverview } from "../components/dashboard-overview";
 import { loadDashboard } from "../lib/dashboard";
+import { requireWorkspaceSession } from "../lib/session";
 
 export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
+  await requireWorkspaceSession();
   const cookieStore = await cookies();
   const result = await loadDashboard(cookieStore.toString());
   return <DashboardOverview result={result} />;

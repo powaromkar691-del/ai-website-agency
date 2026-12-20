@@ -331,7 +331,9 @@ h1, h2, p { margin-top: 0; }
 }
 .sign-in-prompt { display: inline-flex; margin-top: 12px; color: #a2a3ff; font-size: 10px; font-weight: 550; }
 .sign-in-prompt:hover, .profile-login-link:hover { color: #ceceff; }
-.profile-login-link { display: inline-flex; margin: 11px 0 0; color: #a2a3ff; font-size: 10px; font-weight: 550; }
+.profile-login-link { display: inline-flex; align-items: center; gap: 6px; margin: 11px 0 0; padding: 0; border: 0; background: transparent; color: #a2a3ff; font: inherit; font-size: 10px; font-weight: 550; cursor: pointer; }
+.profile-login-link:disabled { cursor: wait; opacity: .65; }
+.profile-error { color: #ff9aab !important; }
 
 .login-shell { display: flex; min-height: 100vh; align-items: center; flex-direction: column; padding: 35px 20px 24px; background: radial-gradient(ellipse at 50% 28%, rgba(108, 108, 233, .09), transparent 42%), var(--page); }
 .login-brand { margin: 0 auto 34px; }

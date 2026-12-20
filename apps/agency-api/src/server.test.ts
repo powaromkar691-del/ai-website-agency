@@ -61,6 +61,30 @@ describe("agency API", () => {
     expect(response.json()).toEqual({ error: "INVALID_LOGIN_REQUEST" });
   });
 
+  it("rejects invalid registration input before attempting database access", async () => {
+    app = createServer({ database: null });
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/register",
+      payload: { email: "not-an-email", password: "short" },
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toEqual({ error: "INVALID_REGISTRATION_REQUEST" });
+  });
+
+  it("does not create accounts when the database is unavailable", async () => {
+    app = createServer({ database: null });
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/register",
+      payload: { email: "new-user@example.test", password: "a-strong-password-123" },
+    });
+
+    expect(response.statusCode).toBe(503);
+    expect(response.json()).toEqual({ error: "DATABASE_UNAVAILABLE" });
+  });
+
   it("reports an unreachable configured database as unavailable during login", async () => {
     app = createServer({
       database: createDatabase("postgresql://test:test@127.0.0.1:1/agency?connect_timeout=1"),

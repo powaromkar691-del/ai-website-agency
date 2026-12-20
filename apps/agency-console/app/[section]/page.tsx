@@ -1,5 +1,8 @@
 import { notFound } from "next/navigation";
 import { SectionWorkspace } from "../components/section-workspace";
+import { requireWorkspaceSession } from "../lib/session";
+
+export const dynamic = "force-dynamic";
 
 const sections: Record<string, { title: string; description: string }> = {
   discovery: {
@@ -70,5 +73,6 @@ export default async function SectionRoute({
 
   if (!page) notFound();
 
+  await requireWorkspaceSession();
   return <SectionWorkspace section={section} title={page.title} description={page.description} />;
 }

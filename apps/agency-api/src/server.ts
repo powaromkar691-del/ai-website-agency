@@ -2,6 +2,7 @@ import cookie from "@fastify/cookie";
 import cors from "@fastify/cors";
 import rateLimit from "@fastify/rate-limit";
 import Fastify, { type FastifyInstance } from "fastify";
+import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { authenticate, createSessionTokens, hashToken, setSessionCookies } from "./auth.js";
 import {
@@ -18,11 +19,16 @@ import {
 } from "./discovery/overpass.js";
 import { createDatabase, type AgencyDatabase } from "./database.js";
 import { env } from "./env.js";
+import { initialWorkspaceSettings } from "./workspace-defaults.js";
 import { registerWorkspaceRoutes } from "./workspace-routes.js";
 
 const loginSchema = z.object({
   email: z.email().max(254).transform((email) => email.trim().toLowerCase()),
   password: z.string().min(1).max(256),
+});
+const registrationSchema = z.object({
+  email: z.email().max(254).transform((email) => email.trim().toLowerCase()),
+  password: z.string().min(12).max(256),
 });
 
 type ServerOptions = { database?: AgencyDatabase | null };
@@ -92,6 +98,63 @@ export function createServer(options: ServerOptions = {}): FastifyInstance {
       return reply.code(503).send({ status: "degraded", database: "unavailable" });
     }
   });
+
+  app.post(
+    "/api/v1/auth/register",
+    { config: { rateLimit: { max: 5, timeWindow: "1 hour" } } },
+    async (request, reply) => {
+      const parsed = registrationSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({ error: "INVALID_REGISTRATION_REQUEST" });
+      }
+      if (!database) return reply.code(503).send({ error: "DATABASE_UNAVAILABLE" });
+
+      try {
+        await database.$queryRaw`SELECT 1`;
+      } catch (error) {
+        request.log.warn(
+          { errorName: error instanceof Error ? error.name : "UnknownError" },
+          "Registration blocked because the database is unavailable",
+        );
+        return reply.code(503).send({ error: "DATABASE_UNAVAILABLE" });
+      }
+
+      const existingUser = await database.user.findUnique({ where: { email: parsed.data.email } });
+      if (existingUser) return reply.code(409).send({ error: "EMAIL_ALREADY_REGISTERED" });
+
+      const passwordHash = await bcrypt.hash(parsed.data.password, 12);
+      const { sessionToken, csrfToken } = createSessionTokens();
+      const expiresAt = new Date(Date.now() + env.SESSION_TTL_HOURS * 60 * 60 * 1000);
+      let registration: Awaited<ReturnType<typeof createRegistration>>;
+
+      try {
+        registration = await createRegistration(database, {
+          email: parsed.data.email,
+          passwordHash,
+          sessionToken,
+          csrfToken,
+          expiresAt,
+        });
+      } catch (error) {
+        if (isUniqueConstraintError(error)) {
+          return reply.code(409).send({ error: "EMAIL_ALREADY_REGISTERED" });
+        }
+        throw error;
+      }
+
+      setSessionCookies(reply, sessionToken, csrfToken, registration.session.expiresAt);
+      return reply.code(201).send({
+        user: {
+          id: registration.user.id,
+          email: registration.user.email,
+          role: registration.user.role,
+        },
+        workspaceId: registration.workspaceId,
+        csrfToken,
+        expiresAt: registration.session.expiresAt.toISOString(),
+      });
+    },
+  );
 
   app.post(
     "/api/v1/auth/login",
@@ -343,6 +406,63 @@ export function createServer(options: ServerOptions = {}): FastifyInstance {
   );
 
   registerWorkspaceRoutes(app, database, aiRouter);
-
   return app;
+}
+
+async function createRegistration(
+  database: AgencyDatabase,
+  input: {
+    email: string;
+    passwordHash: string;
+    sessionToken: string;
+    csrfToken: string;
+    expiresAt: Date;
+  },
+) {
+  return database.$transaction(async (transaction) => {
+    const workspace = await transaction.workspace.create({
+      data: {
+        name: `${input.email.split("@", 1)[0]} workspace`,
+        users: {
+          create: {
+            email: input.email,
+            passwordHash: input.passwordHash,
+            role: "OWNER",
+          },
+        },
+        systemSettings: { create: initialWorkspaceSettings },
+      },
+      include: { users: true },
+    });
+    const user = workspace.users[0];
+    if (!user) throw new Error("Workspace registration did not create its owner.");
+
+    const session = await transaction.session.create({
+      data: {
+        userId: user.id,
+        workspaceId: workspace.id,
+        tokenHash: hashToken(input.sessionToken),
+        csrfTokenHash: hashToken(input.csrfToken),
+        expiresAt: input.expiresAt,
+      },
+    });
+    await transaction.auditLog.create({
+      data: {
+        workspaceId: workspace.id,
+        userId: user.id,
+        action: "auth.register",
+      },
+    });
+
+    return { workspaceId: workspace.id, user, session };
+  });
+}
+
+function isUniqueConstraintError(error: unknown) {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    error.code === "P2002"
+  );
 }
