@@ -37,7 +37,7 @@ function providerResponse(
 }
 
 describe("AIProviderRouter", () => {
-  it("keeps the fixed order but does not call paid providers when cost control is off", async () => {
+  it("prefers FreeLLM and does not call paid providers when cost control is off", async () => {
     const urls: string[] = [];
     const router = new AIProviderRouter({
       configurations: providerConfigurations,
@@ -54,11 +54,49 @@ describe("AIProviderRouter", () => {
     expect(urls).toEqual(["http://127.0.0.1:31415/v1/chat/completions"]);
     expect(completion.actualProvider).toBe("freellm");
     expect(router.status().map((entry) => entry.priority)).toEqual([1, 2, 3, 4]);
-    expect(router.status().slice(0, 3).every((entry) => entry.status === "disabled_by_cost_policy")).toBe(true);
+    expect(router.status().map((entry) => entry.provider)).toEqual(["freellm", "openrouter", "nvidia", "groq"]);
+    expect(router.status()[0].status).toBe("unknown");
+    expect(router.status().slice(1).every((entry) => entry.status === "disabled_by_cost_policy")).toBe(true);
     expect(JSON.stringify(router.status())).not.toContain("test-key");
   });
 
-  it("retries a rate-limited provider once, then falls through in the required order", async () => {
+  it("honors a requested provider when it is permitted", async () => {
+    const urls: string[] = [];
+    const router = new AIProviderRouter({
+      configurations: providerConfigurations,
+      paidProvidersAllowed: true,
+      fetcher: async (input) => {
+        urls.push(String(input));
+        return providerResponse("requested provider answer");
+      },
+      wait: async () => {},
+    });
+
+    const completion = await router.complete({ ...request, requestedProvider: "groq" });
+
+    expect(urls).toEqual(["https://groq.example/v1/chat/completions"]);
+    expect(completion.actualProvider).toBe("groq");
+  });
+
+  it("falls back to FreeLLM when a requested paid provider is blocked", async () => {
+    const urls: string[] = [];
+    const router = new AIProviderRouter({
+      configurations: providerConfigurations,
+      paidProvidersAllowed: false,
+      fetcher: async (input) => {
+        urls.push(String(input));
+        return providerResponse("free local answer");
+      },
+      wait: async () => {},
+    });
+
+    const completion = await router.complete({ ...request, requestedProvider: "openrouter" });
+
+    expect(urls).toEqual(["http://127.0.0.1:31415/v1/chat/completions"]);
+    expect(completion.actualProvider).toBe("freellm");
+  });
+
+  it("retries a rate-limited provider once, then falls back to FreeLLM", async () => {
     const urls: string[] = [];
     let nvidiaCalls = 0;
     const router = new AIProviderRouter({
@@ -71,18 +109,18 @@ describe("AIProviderRouter", () => {
           nvidiaCalls += 1;
           return providerResponse("", 429, { "retry-after": "0" });
         }
-        return providerResponse("groq answer");
+        return providerResponse("local answer");
       },
       wait: async () => {},
     });
 
-    const completion = await router.complete(request);
+    const completion = await router.complete({ ...request, requestedProvider: "nvidia" });
 
     expect(nvidiaCalls).toBe(2);
-    expect(urls[2]).toContain("groq.example/v1/chat/completions");
-    expect(completion.actualProvider).toBe("groq");
+    expect(urls[2]).toContain("127.0.0.1:31415/v1/chat/completions");
+    expect(completion.actualProvider).toBe("freellm");
     expect(completion.fallbackLevel).toBe(1);
-    expect(completion.text).toBe("groq answer");
+    expect(completion.text).toBe("local answer");
   });
 
   it("does not retry a provider before its long Retry-After interval", async () => {
@@ -96,17 +134,17 @@ describe("AIProviderRouter", () => {
         urls.push(url);
         return url.includes("nvidia")
           ? providerResponse("", 429, { "retry-after": "30" })
-          : providerResponse("fallback answer");
+          : providerResponse("local fallback answer");
       },
       wait,
     });
 
-    const completion = await router.complete(request);
+    const completion = await router.complete({ ...request, requestedProvider: "nvidia" });
 
     expect(urls).toHaveLength(2);
-    expect(urls[1]).toContain("groq.example");
+    expect(urls[1]).toContain("127.0.0.1:31415");
     expect(wait).not.toHaveBeenCalled();
-    expect(completion.actualProvider).toBe("groq");
+    expect(completion.actualProvider).toBe("freellm");
   });
 
   it("does not bypass provider safety refusals by failing over", async () => {

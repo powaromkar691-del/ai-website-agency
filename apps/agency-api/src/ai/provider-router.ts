@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { env } from "../env.js";
 
-export const providerOrder = ["nvidia", "groq", "openrouter", "freellm"] as const;
+export const providerOrder = ["freellm", "openrouter", "nvidia", "groq"] as const;
 export type ProviderName = (typeof providerOrder)[number];
 
 export const aiCompletionRequestSchema = z.object({
@@ -187,8 +187,11 @@ export class AIProviderRouter {
   async complete(rawInput: unknown): Promise<AICompletion> {
     const input = aiCompletionRequestSchema.parse(rawInput);
     const attempts: Attempt[] = [];
+    const routingOrder = input.requestedProvider
+      ? [input.requestedProvider, ...providerOrder.filter((name) => name !== input.requestedProvider)]
+      : providerOrder;
 
-    for (const [fallbackLevel, providerName] of providerOrder.entries()) {
+    for (const [fallbackLevel, providerName] of routingOrder.entries()) {
       const config = this.configurations.find((entry) => entry.name === providerName);
       if (!config || (!config.local && !this.paidProvidersAllowed)) continue;
       if (!config.apiKey || !config.model) {
